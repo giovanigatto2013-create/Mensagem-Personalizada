@@ -1,0 +1,6 @@
+{
+  "name": "Mensagem Personalizada",
+  "description": "Sistema para cadastro de clientes, registro cronológico de mensagens enviadas pelo WhatsApp, histórico individual e biblioteca de textos comerciais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
