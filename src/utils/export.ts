@@ -605,3 +605,282 @@ export function exportMessagesToPDF({
   doc.save(`envio-mensagens-${dateTag}.pdf`);
   return totalMessagesPrinted;
 }
+
+export interface ExportTemplatesPDFOptions {
+  items: {
+    template: SavedTemplate;
+    customNote?: string;
+  }[];
+  generalNote?: string;
+}
+
+export function exportTemplatesToPDF({
+  items,
+  generalNote = '',
+}: ExportTemplatesPDFOptions): number {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 14;
+  const contentWidth = pageWidth - marginX * 2;
+  const boxMarginX = marginX + 1.5;
+  const boxWidth = contentWidth - 3;
+  const innerPadX = 4.5;
+  const textMaxWidth = boxWidth - innerPadX * 2;
+  const bottomLimit = pageHeight - 16;
+
+  const bodyFontSize = 9.5;
+  const lineHeightMm = 4.4;
+
+  let y = 14;
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > bottomLimit) {
+      doc.addPage();
+      y = 14;
+    }
+  };
+
+  // Header Banner
+  doc.setFillColor(5, 150, 105);
+  doc.rect(marginX, y, contentWidth, 24, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text('MENSAGEM PERSONALIZADA', marginX + 5, y + 9);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.text('Bloco de Mensagens Selecionadas', marginX + 5, y + 15);
+  doc.text(
+    `Gerado em: ${formatDateTimeBR(new Date().toISOString())}  |  ${items.length} ${
+      items.length === 1 ? 'mensagem selecionada' : 'mensagens selecionadas'
+    }`,
+    marginX + 5,
+    y + 20.5
+  );
+
+  y += 29;
+
+  // Optional General Observation Box
+  const trimmedGeneral = generalNote.trim();
+  if (trimmedGeneral) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(bodyFontSize);
+    const noteLines = wrapTextForPdf(doc, trimmedGeneral, textMaxWidth);
+    const boxHeight = 8.5 + noteLines.length * lineHeightMm + 3.5;
+
+    ensureSpace(boxHeight + 4);
+    doc.setFillColor(254, 249, 195); // soft amber tint
+    doc.setDrawColor(253, 224, 71);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(boxMarginX, y, boxWidth, boxHeight, 1.5, 1.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(133, 77, 14);
+    doc.text('OBSERVAÇÃO', boxMarginX + innerPadX, y + 5.3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(bodyFontSize);
+    doc.setTextColor(51, 65, 85);
+    let lineY = y + 8.5 + 2.4;
+    for (const line of noteLines) {
+      if (line !== '') {
+        doc.text(line, boxMarginX + innerPadX, lineY);
+      }
+      lineY += lineHeightMm;
+    }
+
+    y += boxHeight + 5;
+  }
+
+  // Message Cards
+  items.forEach(({ template, customNote }, idx) => {
+    const trimmedCustomNote = (customNote ?? '').trim();
+    const savedNote = (template.note ?? '').trim();
+
+    // Title header measurement
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    const titleLines = wrapTextForPdf(
+      doc,
+      `${idx + 1}. ${template.title}`,
+      textMaxWidth
+    );
+
+    // Body text measurement (set font BEFORE wrapTextForPdf!)
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(bodyFontSize);
+    const bodyLines = wrapTextForPdf(doc, template.content.trim(), textMaxWidth);
+
+    const combinedNoteParts: string[] = [];
+    if (savedNote) combinedNoteParts.push(savedNote);
+    if (trimmedCustomNote && trimmedCustomNote !== savedNote) {
+      combinedNoteParts.push(trimmedCustomNote);
+    }
+    const finalNoteText = combinedNoteParts.join('\n');
+    const noteLines = finalNoteText
+      ? wrapTextForPdf(doc, `Observação: ${finalNoteText}`, textMaxWidth)
+      : [];
+
+    const categoryHeight = 5.5;
+    const titleHeight = titleLines.length * 4.7;
+    const dividerGap = 3.5;
+    const bodyHeight = bodyLines.length * lineHeightMm;
+    const noteGap = noteLines.length > 0 ? 3 : 0;
+    const noteHeight = noteLines.length * lineHeightMm;
+    const bottomPad = 4;
+
+    const totalBoxHeight =
+      4.5 +
+      categoryHeight +
+      titleHeight +
+      dividerGap +
+      bodyHeight +
+      noteGap +
+      noteHeight +
+      bottomPad;
+
+    const maxSinglePageHeight = bottomLimit - 14;
+    if (totalBoxHeight <= maxSinglePageHeight) {
+      ensureSpace(totalBoxHeight + 3);
+
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(214, 222, 235);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(boxMarginX, y, boxWidth, totalBoxHeight, 1.8, 1.8, 'FD');
+
+      let cursorY = y + 6;
+
+      // Category
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(4, 120, 87);
+      doc.text(template.category.toUpperCase(), boxMarginX + innerPadX, cursorY);
+      cursorY += categoryHeight;
+
+      // Title
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(15, 23, 42);
+      for (const tl of titleLines) {
+        if (tl !== '') {
+          doc.text(tl, boxMarginX + innerPadX, cursorY);
+        }
+        cursorY += 4.7;
+      }
+
+      // Hairline divider
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.2);
+      doc.line(
+        boxMarginX + innerPadX,
+        cursorY - 1.5,
+        boxMarginX + boxWidth - innerPadX,
+        cursorY - 1.5
+      );
+      cursorY += dividerGap;
+
+      // Message Body
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(bodyFontSize);
+      doc.setTextColor(30, 41, 59);
+      for (const bl of bodyLines) {
+        if (bl !== '') {
+          doc.text(bl, boxMarginX + innerPadX, cursorY);
+        }
+        cursorY += lineHeightMm;
+      }
+
+      // Observation block inside card
+      if (noteLines.length > 0) {
+        cursorY += noteGap;
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        for (const nl of noteLines) {
+          if (nl !== '') {
+            doc.text(nl, boxMarginX + innerPadX, cursorY);
+          }
+          cursorY += lineHeightMm;
+        }
+      }
+
+      y += totalBoxHeight + 4.5;
+    } else {
+      // Very long template spanning multiple pages
+      ensureSpace(20);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(4, 120, 87);
+      doc.text(template.category.toUpperCase(), boxMarginX + innerPadX, y + 4);
+      y += 6;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(15, 23, 42);
+      for (const tl of titleLines) {
+        ensureSpace(5.5);
+        if (tl !== '') {
+          doc.text(tl, boxMarginX + innerPadX, y + 3);
+        }
+        y += 4.7;
+      }
+      y += 2.5;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(bodyFontSize);
+      doc.setTextColor(30, 41, 59);
+      for (const bl of bodyLines) {
+        ensureSpace(lineHeightMm + 1);
+        if (bl !== '') {
+          doc.text(bl, boxMarginX + innerPadX, y + 2.5);
+        }
+        y += lineHeightMm;
+      }
+
+      if (noteLines.length > 0) {
+        y += 2.5;
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        for (const nl of noteLines) {
+          ensureSpace(lineHeightMm + 1);
+          if (nl !== '') {
+            doc.text(nl, boxMarginX + innerPadX, y + 2.5);
+          }
+          y += lineHeightMm;
+        }
+      }
+      y += 5;
+    }
+  });
+
+  // Page numbers footer
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      `Mensagem Personalizada  ·  Página ${p} de ${totalPages}  ·  ${items.length} ${
+        items.length === 1 ? 'mensagem exportada' : 'mensagens exportadas'
+      }`,
+      pageWidth / 2,
+      pageHeight - 8,
+      { align: 'center' }
+    );
+  }
+
+  const dateTag = formatDateBR(getTodayISO()).replace(/\//g, '-');
+  doc.save(`bloco-mensagens-${dateTag}.pdf`);
+  return items.length;
+}
